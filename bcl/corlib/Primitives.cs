@@ -163,6 +163,7 @@ namespace System
         public const long MaxValue = 0x7fffffffffffffffL;
         public const long MinValue = unchecked((long)0x8000000000000000L);
         public override string ToString() { return RT.FormatInt64(m_value); }
+        public string ToString(IFormatProvider provider) { return RT.FormatInt64(m_value); }
         public string ToString(string format) { return Number.FormatInt64(m_value, format, 64); }
         public string ToString(string format, IFormatProvider provider) { return ToString(format); }
         public override int GetHashCode() { return (int)m_value ^ (int)(m_value >> 32); }
@@ -216,6 +217,7 @@ namespace System
         public static bool IsInfinity(float f) { return f == PositiveInfinity || f == NegativeInfinity; }
         public static bool IsPositiveInfinity(float f) { return f == PositiveInfinity; }
         public static bool IsNegativeInfinity(float f) { return f == NegativeInfinity; }
+        public static bool IsNegative(float f) { return f < 0 || (f == 0 && 1.0f / f < 0); }
         public static float Parse(string s) { return (float)Double.Parse(s); }
     }
 
@@ -247,6 +249,7 @@ namespace System
         public static bool IsInfinity(double d) { return d == PositiveInfinity || d == NegativeInfinity; }
         public static bool IsPositiveInfinity(double d) { return d == PositiveInfinity; }
         public static bool IsNegativeInfinity(double d) { return d == NegativeInfinity; }
+        public static bool IsNegative(double d) { return d < 0 || (d == 0 && 1.0 / d < 0); }
         public static double Parse(string s)
         {
             if (s == null) throw new ArgumentNullException("s");
@@ -263,9 +266,17 @@ namespace System
         public static readonly IntPtr Zero;
         public IntPtr(int value) { m_value = (void*)value; }
         public IntPtr(long value) { m_value = (void*)value; }
+        public IntPtr(void* value) { m_value = value; }
         public int ToInt32() { return (int)m_value; }
         public long ToInt64() { return (long)m_value; }
+        public void* ToPointer() { return m_value; }
         public static int Size { get { return sizeof(void*); } }
+        public static explicit operator IntPtr(void* value) { return new IntPtr(value); }
+        public static explicit operator void*(IntPtr value) { return value.m_value; }
+        public static explicit operator IntPtr(int value) { return new IntPtr(value); }
+        public static explicit operator IntPtr(long value) { return new IntPtr(value); }
+        public static explicit operator int(IntPtr value) { return value.ToInt32(); }
+        public static explicit operator long(IntPtr value) { return value.ToInt64(); }
         public static bool operator ==(IntPtr a, IntPtr b) { return a.m_value == b.m_value; }
         public static bool operator !=(IntPtr a, IntPtr b) { return a.m_value != b.m_value; }
         public bool Equals(IntPtr other) { return m_value == other.m_value; }
@@ -436,6 +447,17 @@ namespace System
         public static int ToInt32(double value) { return (int)Math.Round(value); }
         public static int ToInt32(float value) { return (int)Math.Round(value); }
         public static int ToInt32(bool value) { return value ? 1 : 0; }
+        public static string ToString(byte value, int toBase)
+        {
+            if (toBase == 16) return RT.FormatHex(value, 0, false);
+            if (toBase == 10) return value.ToString();
+            if (toBase != 2 && toBase != 8) throw new ArgumentException("Invalid Base.", "toBase");
+            if (value == 0) return "0";
+            char[] c = new char[8]; int n = 0;
+            int v = value;
+            while (v != 0) { c[7 - n] = (char)('0' + v % toBase); v /= toBase; n++; }
+            return new string(c, 8 - n, n);
+        }
         public static float ToSingle(string value) { return value == null ? 0f : float.Parse(value); }
         public static double ToDouble(string value) { return value == null ? 0.0 : double.Parse(value); }
         public static string ToString(int value) { return value.ToString(); }

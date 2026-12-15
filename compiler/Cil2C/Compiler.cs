@@ -250,13 +250,25 @@ public sealed partial class Compiler
         if (!statics.ContainsKey(name))
         {
             CheckNotEmitting(name);
-            if (f.Def.HasRva) throw new CompileError($"static field with RVA data {f.Def} is only supported through RuntimeHelpers.InitializeArray");
+            if (f.Def.HasRva) return StaticRvaField(f, name);
             statics[name] = f;
             staticOrder.Add(name);
             CType(f.Type);
             if (KindOf(f.Type) == SK.VT && RefPaths((NamedType)f.Type).Count > 0) RequireTD(f.Type);
         }
         return name;
+    }
+
+    string StaticRvaField(FieldRef f, string name)
+    {
+        int rva = f.Def.Def.GetRelativeVirtualAddress();
+        int size = FieldDataSize(f.Def);
+        var bytes = f.Def.Owner.M.PE.GetSectionData(rva).GetContent(0, size);
+        var hex = new List<string>(size);
+        foreach (byte b in bytes) hex.Add("0x" + b.ToString("X2"));
+        string rvaName = "rva_sf_" + rvaDecls.Count;
+        rvaDecls.Add(("uint8_t", rvaName, size, string.Join(", ", hex)));
+        return $"(*({CType(f.Type)}*){rvaName})";
     }
 
     public int StrLit(string s)

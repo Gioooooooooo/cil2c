@@ -73,6 +73,8 @@ namespace System
             return objA.Equals(objB);
         }
         public static bool ReferenceEquals(object objA, object objB) { return objA == objB; }
+        public Type GetType() { return Type.GetTypeFromHandle(default(RuntimeTypeHandle)); }
+        ~Object() { }
     }
 
     public abstract class ValueType
@@ -160,8 +162,22 @@ namespace System
         public static int IndexOf<T>(T[] array, T value)
         {
             if (array == null) throw new ArgumentNullException("array");
+            return IndexOf(array, value, 0, array.Length);
+        }
+        public static int IndexOf<T>(T[] array, T value, int startIndex, int count)
+        {
+            if (array == null) throw new ArgumentNullException("array");
             var c = System.Collections.Generic.EqualityComparer<T>.Default;
-            for (int i = 0; i < array.Length; i++) if (c.Equals(array[i], value)) return i;
+            int end = startIndex + count;
+            for (int i = startIndex; i < end; i++) if (c.Equals(array[i], value)) return i;
+            return -1;
+        }
+        public static int LastIndexOf<T>(T[] array, T value, int startIndex, int count)
+        {
+            if (array == null) throw new ArgumentNullException("array");
+            var c = System.Collections.Generic.EqualityComparer<T>.Default;
+            int end = startIndex - count + 1;
+            for (int i = startIndex; i >= end; i--) if (c.Equals(array[i], value)) return i;
             return -1;
         }
         public static void Resize<T>(ref T[] array, int newSize)
@@ -193,6 +209,8 @@ namespace System
             System.Collections.Generic.ArraySortHelper<T>.Sort(array, index, length, comparer);
         }
         public static T[] Empty<T>() { return EmptyArray<T>.Value; }
+        public object Clone() { return RT.Clone(this); }
+        public void CopyTo(Array array, int index) { Copy(this, 0, array, index, Length); }
     }
 
     internal static class EmptyArray<T> { public static readonly T[] Value = new T[0]; }
@@ -256,6 +274,7 @@ namespace System
         public static int CurrentManagedThreadId { get { return 1; } }
         public static string NewLine { get { return "\n"; } }
         public static int TickCount { get { return (int)(RT.Ticks() / 10000); } }
+        public static long TickCount64 { get { return RT.Ticks() / 10000; } }
         public static int ProcessorCount { get { return 1; } }
     }
 
@@ -452,6 +471,8 @@ namespace System
         public static void Write(string format, object arg0, object arg1) { Write(string.Format(format, arg0, arg1)); }
         public static void Write(string format, object arg0, object arg1, object arg2) { Write(string.Format(format, arg0, arg1, arg2)); }
         public static void Write(string format, params object[] arg) { Write(string.Format(format, arg)); }
+        private static IO.TextWriter _error;
+        public static IO.TextWriter Error { get { if (_error == null) _error = new IO.ConsoleErrorWriter(); return _error; } }
         public static void WriteLine() { RT.ConsoleNewLine(); }
         public static void WriteLine(string value) { Write(value); RT.ConsoleNewLine(); }
         public static void WriteLine(object value) { Write(value); RT.ConsoleNewLine(); }
@@ -495,6 +516,18 @@ namespace System.Threading
             if ((object)o == (object)comparand) location = value;
             return o;
         }
+        public static long CompareExchange(ref long location, long value, long comparand)
+        {
+            long o = location;
+            if (o == comparand) location = value;
+            return o;
+        }
+        public static IntPtr Exchange(ref IntPtr location, IntPtr value)
+        {
+            IntPtr o = location;
+            location = value;
+            return o;
+        }
     }
 
     public static class Monitor
@@ -520,6 +553,7 @@ namespace System.Runtime.CompilerServices
     {
         // Intercepted by cil2c (the data is copied from the field's RVA blob at compile time).
         public static extern void InitializeArray(Array array, RuntimeFieldHandle fldHandle);
+        public static ReadOnlySpan<T> CreateSpan<T>(RuntimeFieldHandle fldHandle) { return default(ReadOnlySpan<T>); }
     }
     [AttributeUsage(AttributeTargets.All)] public sealed class CompilerGeneratedAttribute : Attribute { }
     [AttributeUsage(AttributeTargets.Property)] public sealed class IndexerNameAttribute : Attribute { public IndexerNameAttribute(string indexerName) { } }

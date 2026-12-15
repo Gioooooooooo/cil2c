@@ -157,6 +157,28 @@ namespace System.Text
         }
         public override string ToString() { return new string(chars, 0, length); }
         public string ToString(int startIndex, int length) { return new string(chars, startIndex, length); }
+
+        // C# 10+ generates calls to this for sb.Append($"...") and sb.AppendLine($"...").
+        public struct AppendInterpolatedStringHandler
+        {
+            private StringBuilder sb;
+            public AppendInterpolatedStringHandler(int literalLength, int formattedCount, StringBuilder builder) { sb = builder; }
+            public void AppendLiteral(string value) { sb.Append(value); }
+            public void AppendFormatted(string value) { sb.Append(value); }
+            public void AppendFormatted(string value, int alignment, string format) { sb.Append(value); }
+            public void AppendFormatted<T>(T value) { if (value != null) sb.Append(value.ToString()); }
+            public void AppendFormatted<T>(T value, string format)
+            {
+                if (value == null) return;
+                if (format != null && value is IFormattable) sb.Append(((IFormattable)value).ToString(format, null));
+                else sb.Append(value.ToString());
+            }
+            public void AppendFormatted<T>(T value, int alignment) { sb.Append(value == null ? "" : value.ToString()); }
+            public void AppendFormatted<T>(T value, int alignment, string format) { AppendFormatted(value, format); }
+        }
+
+        public StringBuilder Append(ref AppendInterpolatedStringHandler handler) { return this; }
+        public StringBuilder AppendLine(ref AppendInterpolatedStringHandler handler) { return Append('\n'); }
     }
 }
 

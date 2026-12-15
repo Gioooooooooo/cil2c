@@ -19,6 +19,8 @@ namespace System
         }
         public Exception InnerException { get { return _innerException; } }
 
+        public new Type GetType() { return Type.GetTypeFromHandle(default(RuntimeTypeHandle)); }
+
         public override string ToString()
         {
             string m = Message;
@@ -172,5 +174,67 @@ namespace System
         public ArgumentOutOfRangeException() : base("Specified argument was out of the range of valid values.") { }
         public ArgumentOutOfRangeException(string paramName) : base("Specified argument was out of the range of valid values.", paramName) { }
         public ArgumentOutOfRangeException(string paramName, string message) : base(message, paramName) { }
+    }
+
+    public class BadImageFormatException : SystemException
+    {
+        public BadImageFormatException() : base("Format of the executable (.exe) or library (.dll) is invalid.") { }
+        public BadImageFormatException(string message) : base(message) { }
+        public BadImageFormatException(string message, Exception inner) : base(message, inner) { }
+    }
+
+    public class PlatformNotSupportedException : NotSupportedException
+    {
+        public PlatformNotSupportedException() : base("Operation is not supported on this platform.") { }
+        public PlatformNotSupportedException(string message) : base(message) { }
+    }
+
+    public class TypeLoadException : SystemException
+    {
+        public TypeLoadException() : base("Failure has occurred while loading a type.") { }
+        public TypeLoadException(string message) : base(message) { }
+    }
+
+    public class UnauthorizedAccessException : SystemException
+    {
+        public UnauthorizedAccessException() : base("Attempted to perform an unauthorized operation.") { }
+        public UnauthorizedAccessException(string message) : base(message) { }
+    }
+
+    public class IOException : SystemException
+    {
+        public IOException() : base("I/O error occurred.") { }
+        public IOException(string message) : base(message) { }
+        public IOException(string message, Exception inner) : base(message, inner) { }
+    }
+
+    public class EndOfStreamException : IOException
+    {
+        public EndOfStreamException() : base("Attempted to read past the end of the stream.") { }
+        public EndOfStreamException(string message) : base(message) { }
+    }
+
+    public class FileNotFoundException : IOException
+    {
+        public FileNotFoundException() : base("Unable to find the specified file.") { }
+        public FileNotFoundException(string message) : base(message) { }
+    }
+
+    public class MemberAccessException : SystemException
+    {
+        public MemberAccessException() : base("Cannot access member.") { }
+        public MemberAccessException(string message) : base(message) { }
+    }
+
+    public class MissingMemberException : MemberAccessException
+    {
+        public MissingMemberException() : base("Attempted to access a missing member.") { }
+        public MissingMemberException(string message) : base(message) { }
+    }
+
+    public class AggregateException : Exception
+    {
+        public AggregateException() : base("One or more errors occurred.") { }
+        public AggregateException(string message) : base(message) { }
     }
 }

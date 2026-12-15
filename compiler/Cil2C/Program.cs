@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Cil2C;
 
 public static class Program
@@ -46,7 +44,7 @@ usage: cil2c -o <out.c> <program.dll> [<library.dll> ...] <corlib.dll>
         }
         if (output == null || inputs.Count == 0) { Console.Error.WriteLine(Usage); return 2; }
 
-        var sw = Stopwatch.StartNew();
+        long t0 = Environment.TickCount64;
         try
         {
             var ts = new TypeSystem(inputs);
@@ -54,6 +52,7 @@ usage: cil2c -o <out.c> <program.dll> [<library.dll> ...] <corlib.dll>
             c.ExtraIncludes.AddRange(includes);
             c.Split = split > 0;
             c.Run();
+            long ms = Environment.TickCount64 - t0;
             if (split > 0)
             {
                 string dir = Path.GetDirectoryName(Path.GetFullPath(output));
@@ -62,13 +61,13 @@ usage: cil2c -o <out.c> <program.dll> [<library.dll> ...] <corlib.dll>
                 Directory.CreateDirectory(dir);
                 var files = c.EmitFiles(inputs, bn, split);
                 foreach (var (name, text) in files) File.WriteAllText(Path.Combine(dir, name), text);
-                Console.Error.WriteLine($"cil2c: {c.MethodCount} methods, {c.TypeCount} type descriptors -> {files.Count} files {Path.Combine(dir, bn)}* ({sw.ElapsedMilliseconds} ms)");
+                Console.Error.WriteLine($"cil2c: {c.MethodCount} methods, {c.TypeCount} type descriptors -> {files.Count} files {Path.Combine(dir, bn)}* ({ms} ms)");
             }
             else
             {
                 var text = c.EmitProgram(inputs);
                 File.WriteAllText(output, text);
-                Console.Error.WriteLine($"cil2c: {c.MethodCount} methods, {c.TypeCount} type descriptors -> {output} ({sw.ElapsedMilliseconds} ms)");
+                Console.Error.WriteLine($"cil2c: {c.MethodCount} methods, {c.TypeCount} type descriptors -> {output} ({ms} ms)");
             }
             return 0;
         }

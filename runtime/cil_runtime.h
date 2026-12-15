@@ -335,6 +335,9 @@ int64_t cil_file_seek(int32_t h, int64_t off, int32_t origin);
 int64_t cil_file_length(int32_t h);
 void cil_file_close(int32_t h);
 uint8_t cil_file_exists(cil_string* path);
+int32_t cil_mkdir(cil_string* path);
+void* cil_native_alloc(int32_t size);
+void cil_native_free(void* p);
 /* Root folder for relative paths (see cil_io.c); cil_io_resolve returns a malloc'd UTF-8 path. */
 void cil_io_set_root(const char* root);
 const char* cil_io_root(void);

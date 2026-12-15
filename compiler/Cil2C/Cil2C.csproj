@@ -6,7 +6,7 @@
     <RootNamespace>Cil2C</RootNamespace>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>10.0</LangVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 </Project>

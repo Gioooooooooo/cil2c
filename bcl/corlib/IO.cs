@@ -61,6 +61,13 @@ namespace System.IO
         public virtual void Close() { Dispose(true); }
         public void Dispose() { Close(); }
         protected virtual void Dispose(bool disposing) { }
+        public unsafe virtual int Read(Span<byte> buffer)
+        {
+            byte[] tmp = new byte[buffer.Length];
+            int n = Read(tmp, 0, tmp.Length);
+            for (int i = 0; i < n; i++) ((byte*)buffer._pointer)[i] = tmp[i];
+            return n;
+        }
     }
 
     public class MemoryStream : Stream
@@ -145,6 +152,13 @@ namespace System.IO
         public static FileStream OpenRead(string path) { return new FileStream(path, FileMode.Open, FileAccess.Read); }
         public static FileStream Create(string path) { return new FileStream(path, FileMode.Create, FileAccess.ReadWrite); }
         public static bool Exists(string path) { return path != null && IORT.Exists(path); }
+        public static void WriteAllText(string path, string contents)
+        {
+            if (path == null) throw new ArgumentNullException("path");
+            byte[] data = contents == null ? new byte[0] : System.Text.Encoding.UTF8.GetBytes(contents);
+            using (var f = new FileStream(path, FileMode.Create, FileAccess.Write))
+                f.Write(data, 0, data.Length);
+        }
         public static byte[] ReadAllBytes(string path)
         {
             using (var f = OpenRead(path))
@@ -177,6 +191,11 @@ namespace System.IO
             return dot < 0 || dot == f.Length - 1 ? "" : f.Substring(dot);
         }
         public static string GetDirectoryName(string path) { if (path == null) return null; int s = LastSep(path); return s < 0 ? "" : path.Substring(0, s); }
+        public static string GetFullPath(string path)
+        {
+            if (path == null) throw new ArgumentNullException("path");
+            return path;
+        }
         public static string Combine(string a, string b)
         {
             if (a == null || b == null) throw new ArgumentNullException(a == null ? "path1" : "path2");
@@ -192,6 +211,8 @@ namespace System.IO
     {
         private Stream s; private byte[] buf = new byte[16];
         public BinaryReader(Stream input) { if (input == null) throw new ArgumentNullException("input"); s = input; }
+        public BinaryReader(Stream input, System.Text.Encoding encoding) : this(input) { }
+        public BinaryReader(Stream input, System.Text.Encoding encoding, bool leaveOpen) : this(input) { }
         public virtual Stream BaseStream { get { return s; } }
         void Fill(int n)
         {
@@ -280,10 +301,20 @@ namespace System.Text
     public abstract class Encoding
     {
         private static readonly Encoding utf8 = new UTF8Encoding();
+        private static readonly Encoding unicode = new UnicodeEncoding();
         public static Encoding UTF8 { get { return utf8; } }
+        public static Encoding Unicode { get { return unicode; } }
         public abstract byte[] GetBytes(string s);
+        public abstract int GetByteCount(char[] chars, int index, int count);
+        public abstract int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex);
         public abstract string GetString(byte[] bytes, int index, int count);
         public string GetString(byte[] bytes) { return GetString(bytes, 0, bytes.Length); }
+        public unsafe virtual string GetString(byte* bytes, int byteCount)
+        {
+            byte[] buf = new byte[byteCount];
+            for (int i = 0; i < byteCount; i++) buf[i] = bytes[i];
+            return GetString(buf, 0, byteCount);
+        }
     }
 
     public class UTF8Encoding : Encoding
@@ -310,7 +341,11 @@ namespace System.Text
                 }
                 else if (c < 0x80) r[k++] = (byte)c;
                 else if (c < 0x800) { r[k++] = (byte)(0xC0 | (c >> 6)); r[k++] = (byte)(0x80 | (c & 0x3F)); }
-                else { r[k++] = (byte)(0xE0 | (c >> 12)); r[k++] = (byte)(0x80 | ((c >> 6) & 0x3F)); r[k++] = (byte)(0x80 | (c & 0x3F)); }
+                else
+                {
+                    if (c >= 0xD800 && c <= 0xDFFF) c = 0xFFFD;   // lone surrogate, as .NET
+                    r[k++] = (byte)(0xE0 | (c >> 12)); r[k++] = (byte)(0x80 | ((c >> 6) & 0x3F)); r[k++] = (byte)(0x80 | (c & 0x3F));
+                }
             }
             return r;
         }
@@ -331,6 +366,41 @@ namespace System.Text
                 }
                 else { sb.Append((char)0xFFFD); i++; }
             }
+            return sb.ToString();
+        }
+        public override int GetByteCount(char[] chars, int index, int count) { return GetBytes(new string(chars, index, count)).Length; }
+        public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex)
+        {
+            byte[] enc = GetBytes(new string(chars, charIndex, charCount));
+            Array.Copy(enc, 0, bytes, byteIndex, enc.Length);
+            return enc.Length;
+        }
+    }
+
+    public class UnicodeEncoding : Encoding
+    {
+        public override byte[] GetBytes(string s)
+        {
+            byte[] r = new byte[s.Length * 2];
+            for (int i = 0; i < s.Length; i++) { r[i * 2] = (byte)s[i]; r[i * 2 + 1] = (byte)(s[i] >> 8); }
+            return r;
+        }
+        public override string GetString(byte[] b, int index, int count)
+        {
+            var sb = new StringBuilder(count / 2);
+            for (int i = index; i + 1 < index + count; i += 2) sb.Append((char)(b[i] | (b[i + 1] << 8)));
+            return sb.ToString();
+        }
+        public override int GetByteCount(char[] chars, int index, int count) { return count * 2; }
+        public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex)
+        {
+            for (int i = 0; i < charCount; i++) { bytes[byteIndex + i * 2] = (byte)chars[charIndex + i]; bytes[byteIndex + i * 2 + 1] = (byte)(chars[charIndex + i] >> 8); }
+            return charCount * 2;
+        }
+        public unsafe override string GetString(byte* bytes, int byteCount)
+        {
+            var sb = new StringBuilder(byteCount / 2);
+            for (int i = 0; i + 1 < byteCount; i += 2) sb.Append((char)(bytes[i] | (bytes[i + 1] << 8)));
             return sb.ToString();
         }
     }

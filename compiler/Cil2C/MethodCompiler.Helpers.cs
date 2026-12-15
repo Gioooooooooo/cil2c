@@ -275,6 +275,11 @@ public sealed partial class MethodCompiler
             InitArray();
             return;
         }
+        if (d.Owner.M == TS.Corlib && d.Owner.FullName == "System.Runtime.CompilerServices.RuntimeHelpers" && d.Name == "CreateSpan")
+        {
+            CreateSpan(m);
+            return;
+        }
         int np = m.Sig.ParameterTypes.Length;
         bool inst = m.Sig.Header.IsInstance;
         var a = PopN(np + (inst ? 1 : 0));
@@ -381,5 +386,20 @@ public sealed partial class MethodCompiler
         var bytes = Mod.PE.GetSectionData(rva).GetContent(0, size);
         string name = C.AddRvaData(at.Elem, bytes);
         E($"memcpy(CIL_ARRAY_DATA(cil_nullchk({arr.N})), {name}, sizeof({name}));");
+    }
+
+    void CreateSpan(MethodInst m)
+    {
+        var fh = Pop();
+        if (fh.TokenField == null) throw new CompileError("CreateSpan without a preceding ldtoken <field>");
+        var f = fh.TokenField;
+        int rva = f.Def.GetRelativeVirtualAddress();
+        int size = C.FieldDataSize(f);
+        var elem = m.MArgs[0];
+        var bytes = Mod.PE.GetSectionData(rva).GetContent(0, size);
+        string name = C.AddRvaData(elem, bytes);
+        string ct = C.CType(m.Sig.ReturnType);
+        var r = Push(C.KindOf(m.Sig.ReturnType), m.Sig.ReturnType);
+        E($"{{ {ct} cs; cs.f__5Fpointer = (void*){name}; cs.f__5Flength = sizeof({name}) / sizeof({name}[0]); {r.N} = cs; }}");
     }
 }

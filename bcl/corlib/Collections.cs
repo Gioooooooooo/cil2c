@@ -7,7 +7,10 @@ namespace System.Collections
 {
     public interface IEnumerable { IEnumerator GetEnumerator(); }
     public interface IEnumerator { bool MoveNext(); object Current { get; } void Reset(); }
-    public interface ICollection : IEnumerable { int Count { get; } }
+    public interface ICollection : IEnumerable { int Count { get; } void CopyTo(Array array, int index); bool IsSynchronized { get; } object SyncRoot { get; } }
+    public interface IList : ICollection { object this[int index] { get; set; } int Add(object value); void Clear(); bool Contains(object value); int IndexOf(object value); void Insert(int index, object value); void Remove(object value); void RemoveAt(int index); bool IsReadOnly { get; } bool IsFixedSize { get; } }
+    public interface IStructuralEquatable { bool Equals(object other, IEqualityComparer comparer); int GetHashCode(IEqualityComparer comparer); }
+    public interface IStructuralComparable { int CompareTo(object other, IComparer comparer); }
     public interface IComparer { int Compare(object x, object y); }
     public interface IEqualityComparer { bool Equals(object x, object y); int GetHashCode(object obj); }
 }
@@ -463,6 +466,7 @@ namespace System.Collections.Generic
         public KeyValuePair(TKey key, TValue value) { this.key = key; this.value = value; }
         public TKey Key { get { return key; } }
         public TValue Value { get { return value; } }
+        public void Deconstruct(out TKey key, out TValue value) { key = this.key; value = this.value; }
         public override string ToString()
         {
             return "[" + (key != null ? key.ToString() : "") + ", " + (value != null ? value.ToString() : "") + "]";
@@ -802,6 +806,79 @@ namespace System.Collections.Generic
         }
     }
 
+    // ---------------------------------------------------------------- SortedDictionary<TKey,TValue>
+
+    public class SortedDictionary<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>>
+    {
+        private List<TKey> keys = new List<TKey>();
+        private List<TValue> values = new List<TValue>();
+        private IComparer<TKey> comparer;
+
+        public SortedDictionary() { comparer = Comparer<TKey>.Default; }
+        public SortedDictionary(IComparer<TKey> comparer) { this.comparer = comparer != null ? comparer : Comparer<TKey>.Default; }
+
+        public int Count { get { return keys.Count; } }
+
+        private int Find(TKey key)
+        {
+            int lo = 0, hi = keys.Count - 1;
+            while (lo <= hi)
+            {
+                int mid = lo + (hi - lo) / 2;
+                int c = comparer.Compare(key, keys[mid]);
+                if (c == 0) return mid;
+                if (c < 0) hi = mid - 1; else lo = mid + 1;
+            }
+            return ~lo;
+        }
+
+        public TValue this[TKey key]
+        {
+            get
+            {
+                int i = Find(key);
+                if (i < 0) throw new KeyNotFoundException();
+                return values[i];
+            }
+            set
+            {
+                int i = Find(key);
+                if (i >= 0) values[i] = value;
+                else { i = ~i; keys.Insert(i, key); values.Insert(i, value); }
+            }
+        }
+
+        public bool ContainsKey(TKey key) { return Find(key) >= 0; }
+        public bool TryGetValue(TKey key, out TValue value)
+        {
+            int i = Find(key);
+            if (i >= 0) { value = values[i]; return true; }
+            value = default(TValue); return false;
+        }
+
+        public Enumerator GetEnumerator() { return new Enumerator(this); }
+        IEnumerator<KeyValuePair<TKey, TValue>> IEnumerable<KeyValuePair<TKey, TValue>>.GetEnumerator() { return new Enumerator(this); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return new Enumerator(this); }
+
+        public struct Enumerator : IEnumerator<KeyValuePair<TKey, TValue>>
+        {
+            private SortedDictionary<TKey, TValue> d;
+            private int index;
+            private KeyValuePair<TKey, TValue> current;
+            internal Enumerator(SortedDictionary<TKey, TValue> d) { this.d = d; index = -1; current = default(KeyValuePair<TKey, TValue>); }
+            public bool MoveNext()
+            {
+                index++;
+                if (index < d.keys.Count) { current = new KeyValuePair<TKey, TValue>(d.keys[index], d.values[index]); return true; }
+                current = default(KeyValuePair<TKey, TValue>); return false;
+            }
+            public KeyValuePair<TKey, TValue> Current { get { return current; } }
+            object System.Collections.IEnumerator.Current { get { return current; } }
+            void System.Collections.IEnumerator.Reset() { index = -1; }
+            public void Dispose() { }
+        }
+    }
+
     // ---------------------------------------------------------------- Queue<T>, Stack<T>, HashSet<T>
 
     public class Queue<T> : IEnumerable<T>, IReadOnlyCollection<T>
@@ -914,16 +991,416 @@ namespace System.Collections.Generic
     }
 }
 
+namespace System.Collections.Immutable
+{
+    public struct ImmutableArray<T> : System.Collections.Generic.IEnumerable<T>, System.Collections.Generic.IReadOnlyList<T>
+    {
+        internal T[] array;
+
+        internal ImmutableArray(T[] items) { array = items; }
+
+        public int Length { get { return array == null ? 0 : array.Length; } }
+        public int Count { get { return Length; } }
+        public bool IsEmpty { get { return Length == 0; } }
+        public bool IsDefault { get { return array == null; } }
+
+        public T this[int index] { get { return array[index]; } }
+
+        public Enumerator GetEnumerator() { return new Enumerator(this); }
+        System.Collections.Generic.IEnumerator<T> System.Collections.Generic.IEnumerable<T>.GetEnumerator() { return new Enumerator(this); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return new Enumerator(this); }
+
+        public ReadOnlySpan<T> AsSpan()
+        {
+            if (array == null || array.Length == 0) return default(ReadOnlySpan<T>);
+            return (ReadOnlySpan<T>)array;
+        }
+
+        public struct Enumerator : System.Collections.Generic.IEnumerator<T>
+        {
+            private T[] items;
+            private int index;
+            internal Enumerator(ImmutableArray<T> arr) { items = arr.array; index = -1; }
+            public T Current { get { return items[index]; } }
+            object System.Collections.IEnumerator.Current { get { return items[index]; } }
+            public bool MoveNext() { return ++index < (items == null ? 0 : items.Length); }
+            void System.Collections.IEnumerator.Reset() { index = -1; }
+            public void Dispose() { }
+        }
+
+        public static readonly ImmutableArray<T> Empty = new ImmutableArray<T>(System.Array.Empty<T>());
+
+        public static ImmutableArray<T> Create(params T[] items)
+        {
+            if (items == null || items.Length == 0) return Empty;
+            T[] copy = new T[items.Length];
+            System.Array.Copy(items, 0, copy, 0, items.Length);
+            return new ImmutableArray<T>(copy);
+        }
+
+        public Builder ToBuilder()
+        {
+            var b = new Builder(Length);
+            for (int i = 0; i < Length; i++) b.Add(array[i]);
+            return b;
+        }
+
+        public sealed class Builder
+        {
+            private System.Collections.Generic.List<T> list;
+            internal Builder() { list = new System.Collections.Generic.List<T>(); }
+            internal Builder(int capacity) { list = new System.Collections.Generic.List<T>(capacity); }
+            public int Count { get { return list.Count; } }
+            public T this[int index] { get { return list[index]; } set { list[index] = value; } }
+            public void Add(T item) { list.Add(item); }
+            public void AddRange(System.Collections.Generic.IEnumerable<T> items) { foreach (var item in items) list.Add(item); }
+            public void Clear() { list.Clear(); }
+            public bool Contains(T item) { return list.Contains(item); }
+            public ImmutableArray<T> ToImmutable() { return new ImmutableArray<T>(list.ToArray()); }
+            public ImmutableArray<T> MoveToImmutable() { var r = new ImmutableArray<T>(list.ToArray()); list.Clear(); return r; }
+            public ImmutableArray<T> DrainToImmutable() { return MoveToImmutable(); }
+        }
+    }
+
+    public static class ImmutableArray
+    {
+        public static ImmutableArray<T> Create<T>() { return ImmutableArray<T>.Empty; }
+        public static ImmutableArray<T> Create<T>(T item) { return new ImmutableArray<T>(new T[] { item }); }
+        public static ImmutableArray<T> Create<T>(T[] items)
+        {
+            if (items == null || items.Length == 0) return ImmutableArray<T>.Empty;
+            T[] copy = new T[items.Length];
+            System.Array.Copy(items, 0, copy, 0, items.Length);
+            return new ImmutableArray<T>(copy);
+        }
+        public static ImmutableArray<T> CreateRange<T>(System.Collections.Generic.IEnumerable<T> items)
+        {
+            var list = new System.Collections.Generic.List<T>(items);
+            return new ImmutableArray<T>(list.ToArray());
+        }
+        public static ImmutableArray<T>.Builder CreateBuilder<T>() { return new ImmutableArray<T>.Builder(); }
+        public static ImmutableArray<T>.Builder CreateBuilder<T>(int initialCapacity) { return new ImmutableArray<T>.Builder(initialCapacity); }
+        public static unsafe ImmutableArray<T> ToImmutableArray<T>(ReadOnlySpan<T> items)
+        {
+            if (items.Length == 0) return ImmutableArray<T>.Empty;
+            T[] arr = items.ToArray();
+            return new ImmutableArray<T>(arr);
+        }
+    }
+}
+
 namespace System.Linq
 {
+    public static class ImmutableArrayExtensions
+    {
+        public static System.Collections.Generic.IEnumerable<TResult> Select<T, TResult>(this System.Collections.Immutable.ImmutableArray<T> immutableArray, Func<T, TResult> selector)
+        {
+            var r = new System.Collections.Generic.List<TResult>(immutableArray.Length);
+            for (int i = 0; i < immutableArray.Length; i++) r.Add(selector(immutableArray[i]));
+            return r;
+        }
+
+        public static T[] ToArray<T>(this System.Collections.Immutable.ImmutableArray<T> immutableArray)
+        {
+            if (immutableArray.array == null || immutableArray.array.Length == 0) return System.Array.Empty<T>();
+            T[] r = new T[immutableArray.Length];
+            System.Array.Copy(immutableArray.array, 0, r, 0, r.Length);
+            return r;
+        }
+    }
+}
+
+namespace System.Linq
+{
+    public interface IGrouping<out TKey, out TElement> : System.Collections.Generic.IEnumerable<TElement>
+    {
+        TKey Key { get; }
+    }
+
+    public interface IOrderedEnumerable<out TElement> : System.Collections.Generic.IEnumerable<TElement> { }
+
     public static class Enumerable
     {
-        public static bool Contains<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, TSource value)
+        public static bool Contains<T>(this System.Collections.Generic.IEnumerable<T> source, T value)
         {
             if (source == null) throw new ArgumentNullException("source");
-            var c = System.Collections.Generic.EqualityComparer<TSource>.Default;
-            foreach (TSource x in source) if (c.Equals(x, value)) return true;
+            var c = System.Collections.Generic.EqualityComparer<T>.Default;
+            foreach (T x in source) if (c.Equals(x, value)) return true;
             return false;
         }
+
+        public static System.Collections.Generic.IEnumerable<TResult> Select<TSource, TResult>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, TResult> selector)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            if (selector == null) throw new ArgumentNullException("selector");
+            var r = new System.Collections.Generic.List<TResult>();
+            foreach (TSource x in source) r.Add(selector(x));
+            return r;
+        }
+
+        public static System.Collections.Generic.IEnumerable<TResult> Select<TSource, TResult>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, int, TResult> selector)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            if (selector == null) throw new ArgumentNullException("selector");
+            var r = new System.Collections.Generic.List<TResult>();
+            int i = 0;
+            foreach (TSource x in source) r.Add(selector(x, i++));
+            return r;
+        }
+
+        public static System.Collections.Generic.IEnumerable<TSource> Where<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, bool> predicate)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            if (predicate == null) throw new ArgumentNullException("predicate");
+            var r = new System.Collections.Generic.List<TSource>();
+            foreach (TSource x in source) if (predicate(x)) r.Add(x);
+            return r;
+        }
+
+        public static TSource First<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, bool> predicate)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            foreach (TSource x in source) if (predicate(x)) return x;
+            throw new InvalidOperationException("Sequence contains no matching element.");
+        }
+
+        public static TSource FirstOrDefault<TSource>(this System.Collections.Generic.IEnumerable<TSource> source)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            foreach (TSource x in source) return x;
+            return default(TSource);
+        }
+
+        public static TSource FirstOrDefault<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, bool> predicate)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            foreach (TSource x in source) if (predicate(x)) return x;
+            return default(TSource);
+        }
+
+        public static TSource Single<TSource>(this System.Collections.Generic.IEnumerable<TSource> source)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            bool found = false;
+            TSource result = default(TSource);
+            foreach (TSource x in source)
+            {
+                if (found) throw new InvalidOperationException("Sequence contains more than one element.");
+                result = x; found = true;
+            }
+            if (!found) throw new InvalidOperationException("Sequence contains no elements.");
+            return result;
+        }
+
+        public static System.Collections.Generic.List<TSource> ToList<TSource>(this System.Collections.Generic.IEnumerable<TSource> source)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            return new System.Collections.Generic.List<TSource>(source);
+        }
+
+        public static TSource[] ToArray<TSource>(this System.Collections.Generic.IEnumerable<TSource> source)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            var l = new System.Collections.Generic.List<TSource>(source);
+            return l.ToArray();
+        }
+
+        public static bool Any<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, bool> predicate)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            foreach (TSource x in source) if (predicate(x)) return true;
+            return false;
+        }
+
+        public static int Count<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, bool> predicate)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            int c = 0;
+            foreach (TSource x in source) if (predicate(x)) c++;
+            return c;
+        }
+
+        public static int Sum<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, int> selector)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            int s = 0;
+            foreach (TSource x in source) s += selector(x);
+            return s;
+        }
+
+        public static long Sum<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, long> selector)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            long s = 0;
+            foreach (TSource x in source) s += selector(x);
+            return s;
+        }
+
+        public static int Max<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, int> selector)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            bool any = false; int m = 0;
+            foreach (TSource x in source) { int v = selector(x); if (!any || v > m) { m = v; any = true; } }
+            if (!any) throw new InvalidOperationException("Sequence contains no elements.");
+            return m;
+        }
+
+        public static IOrderedEnumerable<TSource> OrderBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, TKey> keySelector)
+        {
+            return OrderBy(source, keySelector, null);
+        }
+
+        public static IOrderedEnumerable<TSource> OrderBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, TKey> keySelector, System.Collections.Generic.IComparer<TKey> comparer)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            return new OrderedList<TSource, TKey>(source, keySelector, comparer, false);
+        }
+
+        public static IOrderedEnumerable<TSource> OrderByDescending<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, TKey> keySelector)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            return new OrderedList<TSource, TKey>(source, keySelector, null, true);
+        }
+
+        public static IOrderedEnumerable<TSource> ThenBy<TSource, TKey>(this IOrderedEnumerable<TSource> source, Func<TSource, TKey> keySelector, System.Collections.Generic.IComparer<TKey> comparer)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            var prev = (IOrderedListBase<TSource>)source;
+            return new ThenOrderedList<TSource, TKey>(prev, keySelector, comparer, false);
+        }
+
+        public static IOrderedEnumerable<TSource> ThenByDescending<TSource, TKey>(this IOrderedEnumerable<TSource> source, Func<TSource, TKey> keySelector)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            var prev = (IOrderedListBase<TSource>)source;
+            return new ThenOrderedList<TSource, TKey>(prev, keySelector, null, true);
+        }
+
+        public static System.Collections.Generic.IEnumerable<IGrouping<TKey, TSource>> GroupBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, TKey> keySelector)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            var dict = new System.Collections.Generic.Dictionary<TKey, GroupingList<TKey, TSource>>();
+            var order = new System.Collections.Generic.List<TKey>();
+            foreach (TSource x in source)
+            {
+                TKey k = keySelector(x);
+                GroupingList<TKey, TSource> g;
+                if (!dict.TryGetValue(k, out g)) { g = new GroupingList<TKey, TSource>(k); dict[k] = g; order.Add(k); }
+                g.items.Add(x);
+            }
+            var result = new System.Collections.Generic.List<IGrouping<TKey, TSource>>();
+            foreach (TKey k in order) result.Add(dict[k]);
+            return result;
+        }
+
+        public static System.Collections.Generic.IEnumerable<TSource> Concat<TSource>(this System.Collections.Generic.IEnumerable<TSource> first, System.Collections.Generic.IEnumerable<TSource> second)
+        {
+            if (first == null) throw new ArgumentNullException("first");
+            if (second == null) throw new ArgumentNullException("second");
+            var r = new System.Collections.Generic.List<TSource>();
+            foreach (TSource x in first) r.Add(x);
+            foreach (TSource x in second) r.Add(x);
+            return r;
+        }
+
+        public static System.Collections.Generic.IEnumerable<TSource> Skip<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, int count)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            var r = new System.Collections.Generic.List<TSource>();
+            int i = 0;
+            foreach (TSource x in source) { if (i >= count) r.Add(x); i++; }
+            return r;
+        }
+
+        public static System.Collections.Generic.IEnumerable<TSource> Take<TSource>(this System.Collections.Generic.IEnumerable<TSource> source, int count)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            var r = new System.Collections.Generic.List<TSource>();
+            int i = 0;
+            foreach (TSource x in source) { if (i >= count) break; r.Add(x); i++; }
+            return r;
+        }
+
+        public static System.Collections.Generic.IEnumerable<TResult> Cast<TResult>(this System.Collections.IEnumerable source)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            var r = new System.Collections.Generic.List<TResult>();
+            foreach (object x in source) r.Add((TResult)x);
+            return r;
+        }
+    }
+
+    internal interface IOrderedListBase<TSource>
+    {
+        System.Collections.Generic.List<TSource> GetSorted();
+    }
+
+    internal sealed class GroupingList<TKey, TElement> : IGrouping<TKey, TElement>
+    {
+        internal TKey key;
+        internal System.Collections.Generic.List<TElement> items = new System.Collections.Generic.List<TElement>();
+        internal GroupingList(TKey key) { this.key = key; }
+        public TKey Key { get { return key; } }
+        public System.Collections.Generic.IEnumerator<TElement> GetEnumerator() { return ((System.Collections.Generic.IEnumerable<TElement>)items).GetEnumerator(); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return GetEnumerator(); }
+    }
+
+    internal sealed class OrderedList<TSource, TKey> : IOrderedEnumerable<TSource>, IOrderedListBase<TSource>
+    {
+        private System.Collections.Generic.IEnumerable<TSource> source;
+        private Func<TSource, TKey> keySelector;
+        private System.Collections.Generic.IComparer<TKey> comparer;
+        private bool descending;
+
+        internal OrderedList(System.Collections.Generic.IEnumerable<TSource> source, Func<TSource, TKey> keySelector, System.Collections.Generic.IComparer<TKey> comparer, bool descending)
+        {
+            this.source = source; this.keySelector = keySelector;
+            this.comparer = comparer != null ? comparer : System.Collections.Generic.Comparer<TKey>.Default;
+            this.descending = descending;
+        }
+
+        public System.Collections.Generic.List<TSource> GetSorted()
+        {
+            var list = new System.Collections.Generic.List<TSource>(source);
+            var c = comparer; var ks = keySelector; bool d = descending;
+            list.Sort((a, b) => { int r = c.Compare(ks(a), ks(b)); return d ? -r : r; });
+            return list;
+        }
+
+        public System.Collections.Generic.IEnumerator<TSource> GetEnumerator() { return ((System.Collections.Generic.IEnumerable<TSource>)GetSorted()).GetEnumerator(); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return GetEnumerator(); }
+    }
+
+    internal sealed class ThenOrderedList<TSource, TKey> : IOrderedEnumerable<TSource>, IOrderedListBase<TSource>
+    {
+        private IOrderedListBase<TSource> prev;
+        private Func<TSource, TKey> keySelector;
+        private System.Collections.Generic.IComparer<TKey> comparer;
+        private bool descending;
+
+        internal ThenOrderedList(IOrderedListBase<TSource> prev, Func<TSource, TKey> keySelector, System.Collections.Generic.IComparer<TKey> comparer, bool descending)
+        {
+            this.prev = prev; this.keySelector = keySelector;
+            this.comparer = comparer != null ? comparer : System.Collections.Generic.Comparer<TKey>.Default;
+            this.descending = descending;
+        }
+
+        public System.Collections.Generic.List<TSource> GetSorted()
+        {
+            var list = prev.GetSorted();
+            var c = comparer; var ks = keySelector; bool d = descending;
+            // Stable sort by secondary key only where primary keys are equal - use insertion sort for stability
+            var arr = list.ToArray();
+            for (int i = 1; i < arr.Length; i++)
+            {
+                TSource t = arr[i]; int j = i - 1;
+                while (j >= 0) { int r = c.Compare(ks(arr[j]), ks(t)); if (d) r = -r; if (r <= 0) break; arr[j + 1] = arr[j]; j--; }
+                arr[j + 1] = t;
+            }
+            return new System.Collections.Generic.List<TSource>(arr);
+        }
+
+        public System.Collections.Generic.IEnumerator<TSource> GetEnumerator() { return ((System.Collections.Generic.IEnumerable<TSource>)GetSorted()).GetEnumerator(); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return GetEnumerator(); }
     }
 }

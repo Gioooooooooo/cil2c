@@ -12,9 +12,36 @@ namespace System
         internal int _length;
 
         [RuntimeImport("cil_span_init")] public extern ReadOnlySpan(ref T reference);
+        public unsafe ReadOnlySpan(void* pointer, int length) { _pointer = pointer; _length = length; }
 
         public int Length { get { return _length; } }
         public bool IsEmpty { get { return _length == 0; } }
+
+        public unsafe ref readonly T this[int index]
+        {
+            get
+            {
+                if ((uint)index >= (uint)_length) throw new IndexOutOfRangeException();
+                return ref ((T*)_pointer)[index];
+            }
+        }
+
+        public unsafe T[] ToArray()
+        {
+            if (_length == 0) return Array.Empty<T>();
+            T[] arr = new T[_length];
+            for (int i = 0; i < _length; i++) arr[i] = ((T*)_pointer)[i];
+            return arr;
+        }
+
+        public unsafe ReadOnlySpan<T> Slice(int start, int length)
+        {
+            if ((uint)start > (uint)_length || (uint)length > (uint)(_length - start)) throw new ArgumentOutOfRangeException();
+            ReadOnlySpan<T> s = default(ReadOnlySpan<T>);
+            s._pointer = (byte*)_pointer + start * sizeof(T);
+            s._length = length;
+            return s;
+        }
 
         public static implicit operator ReadOnlySpan<T>(T[] array)
         {
@@ -30,8 +57,24 @@ namespace System
         internal int _length;
 
         [RuntimeImport("cil_span_init")] public extern Span(ref T reference);
+        public unsafe Span(void* pointer, int length) { _pointer = pointer; _length = length; }
 
         public int Length { get { return _length; } }
+
+        public unsafe Span<T> Slice(int start, int length)
+        {
+            if ((uint)start > (uint)_length || (uint)length > (uint)(_length - start)) throw new ArgumentOutOfRangeException();
+            Span<T> s = default(Span<T>);
+            s._pointer = (byte*)_pointer + start * sizeof(T);
+            s._length = length;
+            return s;
+        }
+
+        public unsafe void CopyTo(Span<T> destination)
+        {
+            for (int i = 0; i < _length; i++) ((T*)destination._pointer)[i] = ((T*)_pointer)[i];
+        }
+
         public static implicit operator ReadOnlySpan<T>(Span<T> span)
         {
             ReadOnlySpan<T> s = default(ReadOnlySpan<T>);

@@ -13,6 +13,19 @@ the XNA framework, 1,200+ methods) to native code that runs on the PlayStation 3
 Cell Broadband Engine via `ppu-gcc`, and on Windows via MSVC. Both targets produce
 identical output for the 19-program test suite.
 
+**Self-hosting:** cil2c compiles itself. cil2c (C#), together with
+System.Reflection.Metadata and the cil2c corlib, is compiled to C (4,794 methods,
+1,049 types, ~174,000 lines), and MSVC builds that into a native `cil2c.exe` (1.2 MB)
+whose only dependency is `KERNEL32.dll`. The native compiler then compiles cil2c
+again, and its output is **byte-for-byte identical** to the output of the .NET-hosted
+compiler: the bootstrap reaches a fixed point. The native compiler also produces
+identical C for every program in the test suite. A prebuilt `cil2c.exe` is attached
+to the [Releases](../../releases) page; to reproduce it:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/selfhost.ps1   # stage 0 -> stage 1 -> fixed-point check
+```
+
 ## Quick start
 
 ```powershell

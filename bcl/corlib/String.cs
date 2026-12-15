@@ -23,6 +23,7 @@ namespace System
         public extern String(char[] value);
         public extern String(char[] value, int startIndex, int length);
         public extern String(char c, int count);
+        public unsafe extern String(char* value, int startIndex, int length);
 
         private static string Ctor(char[] value) { return value == null ? "" : RT.NewStringFromChars(value, 0, value.Length); }
         private static string Ctor(char[] value, int startIndex, int length)
@@ -30,6 +31,13 @@ namespace System
             if (value == null) throw new ArgumentNullException("value");
             if (startIndex < 0 || length < 0 || startIndex > value.Length - length) throw new ArgumentOutOfRangeException("startIndex");
             return RT.NewStringFromChars(value, startIndex, length);
+        }
+        private static unsafe string Ctor(char* value, int startIndex, int length)
+        {
+            if (length == 0) return "";
+            char[] chars = new char[length];
+            for (int i = 0; i < length; i++) chars[i] = value[startIndex + i];
+            return RT.NewStringFromChars(chars, 0, length);
         }
         private static string Ctor(char c, int count)
         {
@@ -368,6 +376,27 @@ namespace System
             var sb = new StringBuilder();
             bool first = true;
             foreach (var v in values) { if (!first) sb.Append(separator); first = false; if (v != null) sb.Append(v.ToString()); }
+            return sb.ToString();
+        }
+        public static string Join(string separator, ReadOnlySpan<object> values)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (i > 0) sb.Append(separator);
+                object v = values[i];
+                if (v != null) sb.Append(v.ToString());
+            }
+            return sb.ToString();
+        }
+        public static string Join(string separator, ReadOnlySpan<string> values)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (i > 0) sb.Append(separator);
+                sb.Append(values[i]);
+            }
             return sb.ToString();
         }
 

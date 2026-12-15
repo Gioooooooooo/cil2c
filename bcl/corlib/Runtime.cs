@@ -80,6 +80,8 @@ namespace System
             return new RuntimeType(RTX.TypeNameOf(handle.value));
         }
 
+        public virtual System.Reflection.FieldInfo[] GetFields(System.Reflection.BindingFlags bindingAttr) { return new System.Reflection.FieldInfo[0]; }
+
         public System.Reflection.MethodInfo GetMethod(string name)
         {
             if (name == null) throw new ArgumentNullException("name");
@@ -222,6 +224,7 @@ namespace System.Resources
         private readonly Dictionary<string, Dictionary<string, string>> cultures = new Dictionary<string, Dictionary<string, string>>();
 
         protected ResourceManager() { }
+        public ResourceManager(Type resourceSource) { }
         private ResourceManager(string baseName, string dir)
         {
             this.baseName = baseName;

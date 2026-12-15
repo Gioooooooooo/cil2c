@@ -157,6 +157,39 @@ void cil_file_close(int32_t h)
     g_files[h] = NULL;
 }
 
+#if defined(_WIN32)
+#include <direct.h>
+#define CIL_MKDIR(p) _mkdir(p)
+#elif defined(__PPU__)
+#include <sys/stat.h>
+#define CIL_MKDIR(p) mkdir(p, 0777)
+#else
+#include <sys/stat.h>
+#define CIL_MKDIR(p) mkdir(p, 0777)
+#endif
+
+/* Unmanaged memory for Marshal.AllocHGlobal / FreeHGlobal. */
+void* cil_native_alloc(int32_t size) { return malloc(size > 0 ? (size_t)size : 1); }
+void cil_native_free(void* p) { free(p); }
+
+/* Creates every missing directory along the path; 0 on success. */
+int32_t cil_mkdir(cil_string* path)
+{
+    char* p = path_utf8((cil_string*)cil_nullchk(path));
+    size_t i, n;
+    if (!p) return -1;
+    n = strlen(p);
+    for (i = 1; i <= n; i++) {
+        if (p[i] == '/' || p[i] == '\\' || p[i] == 0) {
+            char c = p[i];
+            if (i > 0 && p[i - 1] != ':') { p[i] = 0; CIL_MKDIR(p); }
+            p[i] = c;
+        }
+    }
+    free(p);
+    return 0;
+}
+
 uint8_t cil_file_exists(cil_string* path)
 {
     char* p = path_utf8((cil_string*)cil_nullchk(path));

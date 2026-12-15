@@ -172,13 +172,56 @@ public static class LinkReport
     static string Classify(string msg, Func<string, string> mask)
     {
         // innermost reason: text after the last "IL_xxxx <Op>: "
-        var mm = System.Text.RegularExpressions.Regex.Matches(msg, @"IL_[0-9A-F]{4} \w+: ");
-        string tail = mm.Count > 0 ? msg.Substring(mm[mm.Count - 1].Index + mm[mm.Count - 1].Length) : msg;
-        var t = System.Text.RegularExpressions.Regex.Match(tail, @"unresolved type ([\w.`+]+) \(referenced by [^)]* from \[([\w.]+)\]");
-        if (t.Success)
-            return t.Groups[2].Value.StartsWith("Microsoft.Xna") ? "type from `" + t.Groups[2].Value + "` (XNA layer not written yet)" : "missing type `" + mask(t.Groups[1].Value) + "`";
-        var f = System.Text.RegularExpressions.Regex.Match(tail, @"method ([\w.`+]+)::(\S+) .* not found");
-        if (f.Success) return "missing member `" + mask(f.Groups[1].Value) + "::" + f.Groups[2].Value + "`";
+        string tail = msg;
+        int search = 0;
+        while (true)
+        {
+            int idx = msg.IndexOf("IL_", search);
+            if (idx < 0) break;
+            if (idx + 10 < msg.Length && msg[idx + 7] == ' ')
+            {
+                int colon = msg.IndexOf(": ", idx + 8);
+                if (colon >= 0) tail = msg.Substring(colon + 2);
+            }
+            search = idx + 3;
+        }
+
+        const string utp = "unresolved type ";
+        int utIdx = tail.IndexOf(utp);
+        if (utIdx >= 0)
+        {
+            string rest = tail.Substring(utIdx + utp.Length);
+            int sp = rest.IndexOf(' ');
+            string typeName = sp > 0 ? rest.Substring(0, sp) : rest;
+            int lb = rest.IndexOf('[');
+            int rb = lb >= 0 ? rest.IndexOf(']', lb) : -1;
+            string from = (lb >= 0 && rb > lb) ? rest.Substring(lb + 1, rb - lb - 1) : "";
+            if (from.StartsWith("Microsoft.Xna"))
+                return "type from `" + from + "` (XNA layer not written yet)";
+            return "missing type `" + mask(typeName) + "`";
+        }
+
+        const string mnf = " not found";
+        int nfIdx = tail.IndexOf(mnf);
+        if (nfIdx >= 0)
+        {
+            const string mp = "method ";
+            int mIdx = tail.IndexOf(mp);
+            if (mIdx >= 0)
+            {
+                string mrest = tail.Substring(mIdx + mp.Length);
+                int dc = mrest.IndexOf("::");
+                if (dc > 0)
+                {
+                    string owner = mrest.Substring(0, dc);
+                    string after = mrest.Substring(dc + 2);
+                    int sp = after.IndexOf(' ');
+                    string member = sp > 0 ? after.Substring(0, sp) : after;
+                    return "missing member `" + mask(owner) + "::" + member + "`";
+                }
+            }
+        }
+
         return mask(tail.Length > 160 ? tail.Substring(0, 160) + "..." : tail);
     }
 

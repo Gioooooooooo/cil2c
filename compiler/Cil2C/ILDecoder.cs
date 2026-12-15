@@ -21,14 +21,69 @@ public static class ILDecoder
 {
     static readonly Dictionary<int, OperandType> operandTypes = Build();
 
+    // Operand kinds per ECMA-335 Partition III, written out rather than read from
+    // System.Reflection.Emit.OpCodes by reflection so that cil2c can compile itself.
     static Dictionary<int, OperandType> Build()
     {
         var d = new Dictionary<int, OperandType>();
-        foreach (var f in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
-        {
-            var oc = (OpCode)f.GetValue(null)!;
-            d[(ushort)oc.Value] = oc.OperandType;
-        }
+        void Range(int first, int last, OperandType t) { for (int c = first; c <= last; c++) d[c] = t; }
+        const OperandType None = OperandType.InlineNone, Type = OperandType.InlineType;
+
+        Range(0x00, 0x0D, None);                                  // nop .. stloc.3
+        Range(0x0E, 0x13, OperandType.ShortInlineVar);            // ldarg.s .. stloc.s
+        Range(0x14, 0x1E, None);                                  // ldnull, ldc.i4.m1 .. ldc.i4.8
+        d[0x1F] = OperandType.ShortInlineI;                       // ldc.i4.s
+        d[0x20] = OperandType.InlineI;                            // ldc.i4
+        d[0x21] = OperandType.InlineI8;                           // ldc.i8
+        d[0x22] = OperandType.ShortInlineR;                       // ldc.r4
+        d[0x23] = OperandType.InlineR;                            // ldc.r8
+        Range(0x25, 0x26, None);                                  // dup, pop
+        d[0x27] = OperandType.InlineMethod;                       // jmp
+        d[0x28] = OperandType.InlineMethod;                       // call
+        d[0x29] = OperandType.InlineSig;                          // calli
+        d[0x2A] = None;                                           // ret
+        Range(0x2B, 0x37, OperandType.ShortInlineBrTarget);       // br.s .. blt.un.s
+        Range(0x38, 0x44, OperandType.InlineBrTarget);            // br .. blt.un
+        d[0x45] = OperandType.InlineSwitch;                       // switch
+        Range(0x46, 0x6E, None);                                  // ldind.*, stind.*, arithmetic, conv.*
+        d[0x6F] = OperandType.InlineMethod;                       // callvirt
+        Range(0x70, 0x71, Type);                                  // cpobj, ldobj
+        d[0x72] = OperandType.InlineString;                       // ldstr
+        d[0x73] = OperandType.InlineMethod;                       // newobj
+        Range(0x74, 0x75, Type);                                  // castclass, isinst
+        d[0x76] = None;                                           // conv.r.un
+        d[0x79] = Type;                                           // unbox
+        d[0x7A] = None;                                           // throw
+        Range(0x7B, 0x80, OperandType.InlineField);               // ldfld .. stsfld
+        d[0x81] = Type;                                           // stobj
+        Range(0x82, 0x8B, None);                                  // conv.ovf.*.un
+        Range(0x8C, 0x8D, Type);                                  // box, newarr
+        d[0x8E] = None;                                           // ldlen
+        d[0x8F] = Type;                                           // ldelema
+        Range(0x90, 0xA2, None);                                  // ldelem.* / stelem.*
+        Range(0xA3, 0xA5, Type);                                  // ldelem, stelem, unbox.any
+        Range(0xB3, 0xBA, None);                                  // conv.ovf.*
+        d[0xC2] = Type;                                           // refanyval
+        d[0xC3] = None;                                           // ckfinite
+        d[0xC6] = Type;                                           // mkrefany
+        d[0xD0] = OperandType.InlineTok;                          // ldtoken
+        Range(0xD1, 0xDC, None);                                  // conv.u2 .. endfinally
+        d[0xDD] = OperandType.InlineBrTarget;                     // leave
+        d[0xDE] = OperandType.ShortInlineBrTarget;                // leave.s
+        Range(0xDF, 0xE0, None);                                  // stind.i, conv.u
+        Range(0xFE00, 0xFE05, None);                              // arglist, ceq .. clt.un
+        Range(0xFE06, 0xFE07, OperandType.InlineMethod);          // ldftn, ldvirtftn
+        Range(0xFE09, 0xFE0E, OperandType.InlineVar);             // ldarg .. stloc
+        d[0xFE0F] = None;                                         // localloc
+        d[0xFE11] = None;                                         // endfilter
+        d[0xFE12] = OperandType.ShortInlineI;                     // unaligned.
+        Range(0xFE13, 0xFE14, None);                              // volatile., tail.
+        Range(0xFE15, 0xFE16, Type);                              // initobj, constrained.
+        Range(0xFE17, 0xFE18, None);                              // cpblk, initblk
+        d[0xFE19] = OperandType.ShortInlineI;                     // no.
+        d[0xFE1A] = None;                                         // rethrow
+        d[0xFE1C] = Type;                                         // sizeof
+        Range(0xFE1D, 0xFE1E, None);                              // refanytype, readonly.
         return d;
     }
 
