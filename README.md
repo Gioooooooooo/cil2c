@@ -15,18 +15,20 @@ identical output for the 19-program test suite.
 
 ## Quick start
 
-```
+```powershell
 # Prerequisites: .NET 9 SDK, Visual Studio 2022 (C++ workload), Python 3.8+
 
 # Build the compiler and corlib
 dotnet build compiler/Cil2C/Cil2C.csproj -c Release -o out/cil2c-bin
 dotnet build bcl/corlib/Cil2C.Corlib.csproj -c Release -o out/corlib-bin
 
-# Compile a C# program to C, then to native
-dotnet out/cil2c-bin/cil2c.dll -o hello.c tests/programs/01_hello.cs out/corlib-bin/Cil2C.Corlib.dll
+# Compile a test program: C# -> IL -> C -> native
+csc -nologo -nostdlib -out:hello.dll -r:out/corlib-bin/Cil2C.Corlib.dll tests/programs/01_hello.cs
+dotnet out/cil2c-bin/cil2c.dll -o hello.c hello.dll out/corlib-bin/Cil2C.Corlib.dll
 cl /O2 /std:c11 /I runtime hello.c runtime/*.c runtime/platform/*.c
+hello.exe
 
-# Run the full test suite (19 programs x 2 configs = 38 tests)
+# Run the full test suite (19 programs x 2 configs = 38 tests, automated)
 python tests/run_tests.py
 ```
 
@@ -160,4 +162,4 @@ the method and IL offset.
 
 ## License
 
-This project is provided as-is for educational and portfolio purposes.
+MIT
