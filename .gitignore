@@ -1,0 +1,36 @@
+# Build output
+bin/
+obj/
+build/
+out/
+*.o
+*.a
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.obj
+*.lib
+*.elf
+*.self
+
+# Generated C
+*.g.c
+*.g.h
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vs/
+.vscode/
+*.user
+.DS_Store
+Thumbs.db
+
+# Secrets
+*.key
+*.pem
+.env
+.env.*
